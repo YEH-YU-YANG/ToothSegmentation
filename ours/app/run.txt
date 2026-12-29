@@ -1,3 +1,3 @@
-streamlit run web_app.py --server.port 8051
+streamlit run ours/app/web_app.py --server.port 8051
 
-python process.py --patient
+python ours/app/process.py --patient <case_id>

@@ -3,16 +3,18 @@ import pyvista as pv
 import os
 import argparse
 import warnings
+from pathlib import Path
 
 # 忽略 PyVista 警告
 warnings.filterwarnings("ignore", module="pyvista")
 
-DATA_ROOT = "../../data"
+PROJECT_ROOT = Path(__file__).resolve().parents[2]
+DATA_ROOT = os.environ.get("TOOTHSEG_DATA_DIR", str(PROJECT_ROOT / "data"))
 CONTOUR_VALUE = 0.5 
 
-def process_patient_geometry(patient_id):
+def process_patient_geometry(patient_id, data_root=DATA_ROOT):
     print(f"--- Processing Patient: {patient_id} (Geometry Only) ---")
-    patient_folder = os.path.join(DATA_ROOT, patient_id)
+    patient_folder = patient_id if os.path.isdir(patient_id) else os.path.join(data_root, patient_id)
     output_dir = os.path.join(patient_folder, "vtp")
     os.makedirs(output_dir, exist_ok=True)
 
@@ -81,13 +83,16 @@ def process_patient_geometry(patient_id):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
-    parser.add_argument("--patient", type=str, help="指定病人ID")
+    parser.add_argument("--patient", type=str, help="指定病例名稱或資料夾路徑 (Case ID)")
+    parser.add_argument("--data_root", type=str, default=DATA_ROOT, help="資料根目錄 (預設: <repo>/data 或 TOOTHSEG_DATA_DIR)")
     args = parser.parse_args()
 
     if args.patient:
-        process_patient_geometry(args.patient)
+        process_patient_geometry(args.patient, data_root=args.data_root)
     else:
-        patients = [d for d in os.listdir(DATA_ROOT) if os.path.isdir(os.path.join(DATA_ROOT, d))]
+        if not os.path.isdir(args.data_root):
+            raise FileNotFoundError(f"找不到資料根目錄: {args.data_root}（請建立目錄、指定 --data_root 或設定 TOOTHSEG_DATA_DIR）")
+        patients = [d for d in os.listdir(args.data_root) if os.path.isdir(os.path.join(args.data_root, d))]
         patients.sort()
         for p in patients:
-            process_patient_geometry(p)
+            process_patient_geometry(p, data_root=args.data_root)

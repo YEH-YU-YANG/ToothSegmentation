@@ -3,6 +3,7 @@ import os
 import argparse
 import time
 import gc
+from pathlib import Path
 import numpy as np
 from PySide6.QtWidgets import (
     QApplication,
@@ -26,16 +27,28 @@ except ImportError:
     HAS_TORCH = False
     from scipy import ndimage  # Fallback
 
+PROJECT_ROOT = Path(__file__).resolve().parents[2]
+DEFAULT_DATA_ROOT = Path(os.environ.get("TOOTHSEG_DATA_DIR", PROJECT_ROOT / "data")).expanduser()
+
 # =================配置與參數處理=================
 def parse_args():
     parser = argparse.ArgumentParser(description="3D NPY Viewer for Dental Data")
     parser.add_argument(
         "--patient", 
         type=str, 
-        default="52730449", 
-        help="輸入病人編號 (Patient ID)"
+        default=os.environ.get("TOOTHSEG_PATIENT_ID", ""), 
+        help="輸入病例名稱或資料夾路徑 (Case ID；亦可設定 TOOTHSEG_PATIENT_ID)"
     )
-    return parser.parse_args()
+    parser.add_argument(
+        "--data_root",
+        type=str,
+        default=str(DEFAULT_DATA_ROOT),
+        help="資料根目錄 (預設: <repo>/data 或 TOOTHSEG_DATA_DIR)"
+    )
+    args = parser.parse_args()
+    if not args.patient:
+        parser.error("請透過 --patient 指定病例名稱或資料夾路徑（或設定環境變數 TOOTHSEG_PATIENT_ID）。")
+    return args
 
 class Label:
     TOOTH = 1
@@ -312,9 +325,10 @@ class SyncGLView(gl.GLViewWidget):
             target.sync_camera_from(self.opts)
 
 class DynamicViewerWindow(QMainWindow):
-    def __init__(self, patient_id):
+    def __init__(self, patient_id, data_root=DEFAULT_DATA_ROOT):
         super().__init__()
         self.patient_id = patient_id
+        self.data_root = data_root
         self.setWindowTitle(f"NPY 3D Viewer - Patient: {patient_id} (Serialized Loading)")
         self.resize(1600, 900)
 
@@ -340,7 +354,11 @@ class DynamicViewerWindow(QMainWindow):
         self.init_views()
 
     def init_views(self):
-        data_dir = os.path.join("..", "..", "data", self.patient_id)
+        candidate = Path(self.patient_id).expanduser()
+        if candidate.is_dir():
+            data_dir = str(candidate)
+        else:
+            data_dir = os.path.join(str(self.data_root), self.patient_id)
         
         file_configs = [
             # {"label": "牙齒", "path": os.path.join(data_dir, "mask_binary.npy")},
@@ -447,6 +465,6 @@ if __name__ == "__main__":
     else:
         print("注意: 未偵測到 PyTorch 或 CUDA，將使用 CPU 模式。")
 
-    window = DynamicViewerWindow(args.patient)
+    window = DynamicViewerWindow(args.patient, data_root=args.data_root)
     window.showMaximized()
     sys.exit(app.exec())

@@ -7,7 +7,11 @@
 import numpy as np
 import os
 import sys
+from pathlib import Path
 from scipy import ndimage
+
+PROJECT_ROOT = Path(__file__).resolve().parents[2]
+DEFAULT_DATA_ROOT = Path(os.environ.get("TOOTHSEG_DATA_DIR", PROJECT_ROOT / "data")).expanduser()
 
 
 def remove_small_components_3d(bin_mask: np.ndarray, min_voxels: int) -> np.ndarray:
@@ -159,28 +163,29 @@ def clean_mask(
 
     return teeth
 
-def clean_patient_masks(patient_dir, min_voxels=5000, keep_top_k=2):
+def clean_patient_masks(patient_dir, min_voxels=5000, keep_top_k=2, data_root=None):
     """
     清洗病人資料夾中的遮罩檔案
 
     Parameters:
     -----------
     patient_dir : str
-        病人資料夾路徑 (例如: "57969132")
+        病例名稱或資料夾路徑 (例如: "case_01" 或 "./data/case_01")
     min_voxels : int
         最小體素數閾值
     keep_top_k : int
         保留最大的 K 個連通區域
+    data_root : str or Path, optional
+        資料根目錄（預設讀取環境變數 TOOTHSEG_DATA_DIR 或專案根目錄下 data/）
     """
 
-    # 檢查資料夾是否存在
-    from pathlib import Path
-
-    # 定義根目錄
-    base_dir = Path("/home/p76144736/yeh/paper_related_project/ToothSegmentation/data")
-
-    # 拼接路徑 (使用 / 運算子)
-    patient_path = base_dir / patient_dir
+    # 支援直接傳入病例資料夾路徑，或由資料根目錄拼接病例名稱
+    candidate = Path(patient_dir).expanduser()
+    if candidate.is_dir():
+        patient_path = candidate
+    else:
+        base_dir = Path(data_root).expanduser() if data_root is not None else DEFAULT_DATA_ROOT
+        patient_path = base_dir / patient_dir
     if not os.path.isdir(patient_path):
         print(f"錯誤: 找不到資料夾 {patient_path}")
         return False
@@ -275,7 +280,9 @@ if __name__ == "__main__":
     import argparse
 
     parser = argparse.ArgumentParser(description="清洗病人遮罩檔案")
-    parser.add_argument("patient", type=str, help="病人資料夾路徑 (例如: 57969132)")
+    parser.add_argument("patient", type=str, help="病例名稱或資料夾路徑 (例如: case_01 或 ./data/case_01)")
+    parser.add_argument("--data_root", type=str, default=str(DEFAULT_DATA_ROOT),
+                       help="資料根目錄 (預設: <repo>/data 或 TOOTHSEG_DATA_DIR)")
     parser.add_argument("--min_voxels", type=int, default=5000, 
                        help="最小體素數閾值 (預設: 5000)")
     parser.add_argument("--keep_top_k", type=int, default=0, 
@@ -287,7 +294,8 @@ if __name__ == "__main__":
     success = clean_patient_masks(
         args.patient,
         min_voxels=args.min_voxels,
-        keep_top_k=args.keep_top_k
+        keep_top_k=args.keep_top_k,
+        data_root=args.data_root
     )
 
     sys.exit(0 if success else 1)

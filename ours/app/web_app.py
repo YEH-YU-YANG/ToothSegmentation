@@ -13,9 +13,10 @@ except Exception:
 
 st.set_page_config(layout="wide", page_title="Professional Dental 3D Viewer")
 
-# 設定資料根目錄
-DATA_ROOT = Path("/home/p76144736/yeh/paper_related_project/ToothSegmentation/data")
-LOG_FILE = "data_quality_log.csv"
+# 設定資料根目錄（預設為專案根目錄下 data/，可透過環境變數 TOOTHSEG_DATA_DIR 覆寫）
+PROJECT_ROOT = Path(__file__).resolve().parents[2]
+DATA_ROOT = Path(os.environ.get("TOOTHSEG_DATA_DIR", PROJECT_ROOT / "data")).expanduser()
+LOG_FILE = os.environ.get("TOOTHSEG_QUALITY_LOG", "data_quality_log.csv")
 
 # ================= 核心邏輯 =================
 

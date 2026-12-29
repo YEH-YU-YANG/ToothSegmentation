@@ -1,5 +1,7 @@
 # Periodontal Bone Loss Evaluation using Deep Learning-Based Image Segmentation
 
+> **3D CBCT Post-Processing & Visualization (`ours/`)**: For downstream 3D CBCT volume inference, non-destructive upper/lower jaw occlusion separation, Marching Cubes mesh export, and 3D viewers, see [`ours/README.md`](ours/README.md).
+
 ## 📦 Project Structure
 
 ```
