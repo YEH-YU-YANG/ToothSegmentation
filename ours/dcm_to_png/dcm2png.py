@@ -280,5 +280,5 @@ def main():
 if __name__ == "__main__":
     main()
     
-# python dcm2png.py --dicom "D:\YYYEH\TOOTHSEGMENTATION\data" --output "D:\YYYEH\TOOTHSEGMENTATION\data" --view stl --overwrite
-# python dcm2png.py --dicom "D:\YYYEH\TOOTHSEGMENTATION\data\40657603" --output "D:\YYYEH\TOOTHSEGMENTATION\data\40657603" --view stl --overwrite
+# python ours/dcm_to_png/dcm2png.py --dicom "./data" --output "./data" --view stl --overwrite
+# python ours/dcm_to_png/dcm2png.py --dicom "./data/case_01" --output "./data/case_01" --view stl --overwrite

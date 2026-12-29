@@ -3,12 +3,16 @@ import os
 import math
 import sys
 import argparse
+from pathlib import Path
 
 # 嘗試匯入 PyTorch (符合您的環境習慣)
 try:
     import torch
 except ImportError:
     pass
+
+PROJECT_ROOT = Path(__file__).resolve().parents[2]
+DEFAULT_DATA_ROOT = Path(os.environ.get("TOOTHSEG_DATA_DIR", PROJECT_ROOT / "data")).expanduser()
 
 # ==========================================
 # 1. 參數解析與配置 (Argument Parsing)
@@ -19,17 +23,30 @@ def parse_args():
     parser.add_argument(
         "--patient", 
         type=str, 
-        default="52730449", 
-        help="輸入病人編號 (Patient ID)"
+        default=os.environ.get("TOOTHSEG_PATIENT_ID", ""), 
+        help="輸入病例名稱或資料夾路徑 (Case ID；亦可設定 TOOTHSEG_PATIENT_ID)"
     )
-    return parser.parse_args()
+    parser.add_argument(
+        "--data_root",
+        type=str,
+        default=str(DEFAULT_DATA_ROOT),
+        help="資料根目錄 (預設: <repo>/data 或 TOOTHSEG_DATA_DIR)"
+    )
+    args = parser.parse_args()
+    if not args.patient:
+        parser.error("請透過 --patient 指定病例名稱或資料夾路徑（或設定環境變數 TOOTHSEG_PATIENT_ID）。")
+    return args
 
-def get_stl_configs(patient_id):
+def get_stl_configs(patient_id, data_root=DEFAULT_DATA_ROOT):
     """
     根據 patient_id 動態生成檔案路徑配置
     """
-    # 定義基礎路徑
-    data_dir = os.path.join("..", "..", "data", patient_id, "ios")
+    # 定義基礎路徑（支援直接傳入病例目錄或由 data_root 拼接）
+    candidate = Path(patient_id).expanduser()
+    if candidate.is_dir():
+        data_dir = str(candidate if candidate.name.lower() == "ios" else (candidate / "ios"))
+    else:
+        data_dir = os.path.join(str(data_root), patient_id, "ios")
     
     # 【使用說明】
     # 在這裡定義您想看的 .stl 檔案。
@@ -144,7 +161,7 @@ if __name__ == "__main__":
     args = parse_args()
     
     # 2. 根據參數獲取配置清單
-    target_configs = get_stl_configs(args.patient)
+    target_configs = get_stl_configs(args.patient, data_root=args.data_root)
     
     # 3. 執行視覺化
     viz = STLConfigVisualizer(target_configs)

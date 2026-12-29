@@ -5,64 +5,91 @@ set -e
 
 
 # --- 1. 全域設定區 (Global Configuration) ---
-EXP_NAME="UNet_baseline"
-ALPHA=0.4
+EXP_NAME="${EXP_NAME:-UNet_baseline}"
+ALPHA="${ALPHA:-0.4}"
 
-# 專案根目錄與資料根目錄
-PROJECT_ROOT="/d/YYYeh/ToothSegmentation"
-# DATA_ROOT="${PROJECT_ROOT}/data"
-DATA_ROOT="data"
+# 專案根目錄與資料根目錄（自動由腳本位置推導，亦可透過環境變數覆寫）
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+PROJECT_ROOT="${PROJECT_ROOT:-$(cd "${SCRIPT_DIR}/../.." && pwd)}"
+DATA_ROOT="${TOOTHSEG_DATA_DIR:-${DATA_ROOT:-${PROJECT_ROOT}/data}}"
+SPLIT_JSON="${SPLIT_JSON:-}"
+FOLDS="${FOLDS:-1 2 3 4}"
+
+export PYTHONPATH="${PROJECT_ROOT}${PYTHONPATH:+:${PYTHONPATH}}"
 
 echo "========================================"
 echo "      Starting Batch Inference          "
 echo "      Experiment: $EXP_NAME             "
+echo "      Project Root: $PROJECT_ROOT       "
+echo "      Data Root: $DATA_ROOT             "
 echo "========================================"
 
-# --- 2. Fold 迴圈 (從 1 到 4) ---
-for FOLD in 1 2 3 4; do
+cd "$PROJECT_ROOT"
 
-  # 根據 FOLD 選擇對應的病人清單
-	case "$FOLD" in
-		1)
-			PATIENT_LIST=(
-			"57969132"  # 植體
-			"2188726"   # 植體
-			"21800298"  # 植體
-			"28643177"  # 植體
-			"40657603"  # 植體
-			"52730449"  # 植體
-			
-			"24937292"  # data_6
-			"33802992"  # data_9
-			"49095613"  # data_14
-			"73141798"  # data_18
-			)
-			;;
-		2)
-			PATIENT_LIST=(
-			"15235753"  # data_3
-			"33208616"  # data_8
-			"56872376"  # data_16
-			)
-			;;
-		3)
-			PATIENT_LIST=(
-			"18234781"  # data_4
-			"35290820"  # data_10
-			)
-			;;
-		4)
-			PATIENT_LIST=(
-			"4333498"   # data_2
-			"36719405"  # data_11
-			"37460134"  # data_12
-			)
-			;;
-		*)
-			echo "Error: Invalid Fold $FOLD"
-			exit 1
-			;;
-	esac
+# 輔助函式：取得指定 FOLD 的病例清單
+# 優先順序：
+#   1) 環境變數 FOLD_<N>_CASES（以空白分隔，例如 FOLD_1_CASES="case_01 case_02"）
+#   2) SPLIT_JSON（例如 splits/bone_tooth_mask.json）
+#   3) 環境變數 CASE_LIST（僅於單一指定 fold 或 FOLD=1 時執行）或自動掃描 DATA_ROOT 下含 dcm_to_png/ 的子資料夾
+resolve_fold_cases() {
+	local fold="$1"
+	local fold_var="FOLD_${fold}_CASES"
+	local fold_cases="${!fold_var:-}"
+
+	if [ -n "$fold_cases" ]; then
+		read -r -a PATIENT_LIST <<< "$fold_cases"
+		return 0
+	fi
+
+	if [ -n "$SPLIT_JSON" ] && [ -f "$SPLIT_JSON" ]; then
+		local py_bin
+		py_bin="$(command -v python || command -v python3)"
+		mapfile -t PATIENT_LIST < <("$py_bin" - "$SPLIT_JSON" "$fold" <<'PY'
+import json, sys
+split_path, fold_key = sys.argv[1], sys.argv[2]
+with open(split_path, "r", encoding="utf-8") as f:
+    data = json.load(f)
+fold_entry = data.get(fold_key, {})
+if isinstance(fold_entry, dict):
+    for cases in fold_entry.values():
+        for c in cases:
+            print(c)
+elif isinstance(fold_entry, list):
+    for c in fold_entry:
+        print(c)
+PY
+)
+		return 0
+	fi
+
+	if [ -n "${CASE_LIST:-}" ]; then
+		if [ "$fold" = "${DEFAULT_FOLD:-1}" ]; then
+			read -r -a PATIENT_LIST <<< "$CASE_LIST"
+		else
+			PATIENT_LIST=()
+		fi
+		return 0
+	fi
+
+	# 未指定分折清單時，預設於第一個 fold 自動掃描 DATA_ROOT/<case_id>/dcm_to_png
+	PATIENT_LIST=()
+	if [ "$fold" = "${DEFAULT_FOLD:-1}" ] && [ -d "$DATA_ROOT" ]; then
+		for d in "$DATA_ROOT"/*; do
+			if [ -d "$d/dcm_to_png" ]; then
+				PATIENT_LIST+=("$(basename "$d")")
+			fi
+		done
+	fi
+}
+
+# --- 2. Fold 迴圈 ---
+for FOLD in $FOLDS; do
+	resolve_fold_cases "$FOLD"
+	if [ "${#PATIENT_LIST[@]}" -eq 0 ]; then
+		echo ""
+		echo ">>> Skipping FOLD: $FOLD (no cases configured or discovered)"
+		continue
+	fi
 
 	echo ""
 	echo ">>> Processing FOLD: $FOLD with ${#PATIENT_LIST[@]} patients"
